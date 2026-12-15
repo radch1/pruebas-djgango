@@ -1,47 +1,68 @@
-# Django con PostgreSQL
+# Django en Docker
 
-La base de datos de desarrollo se ejecuta en PostgreSQL mediante Docker Compose.
-La aplicación conserva SQLite como valor predeterminado cuando `DB_HOST` no está
-configurado.
+Para instrucciones independientes de cada servicio, consulta la
+[guía de servicios Docker](./README.Docker.md).
 
-## Iniciar PostgreSQL
+Docker Compose ejecuta Django con Python 3.14 y PostgreSQL. `uv` instala las
+dependencias dentro de la imagen, por lo que no necesitas crear un entorno
+`.venv` local.
 
-Desde la raíz del repositorio, crea tu archivo de variables local y levanta la
-base de datos:
+## Configurar e iniciar el proyecto
+
+Desde la raíz del repositorio, prepara `.env` y genera una clave:
 
 ```powershell
 Copy-Item .env.example .env
-uv run --project appprueba python -c "from django.core.management.utils import get_random_secret_key; print(get_random_secret_key())"
+python -c "import secrets; print(secrets.token_urlsafe(50))"
 ```
 
 Pega la clave generada en `DJANGO_SECRET_KEY` y establece una contraseña propia
-en `DB_PASSWORD` dentro de `.env`. Luego inicia PostgreSQL:
+en `DB_PASSWORD` dentro de `.env`. Luego construye la imagen e inicia Django y
+PostgreSQL:
 
 ```powershell
-docker compose up -d db
+docker compose up --build
 ```
 
-El contenedor publica el puerto solo en `localhost` y conserva los datos en el
-volumen `postgres_data`.
+Abre <http://localhost:8000>. Aunque Django muestre `0.0.0.0:8000` en la
+terminal, esa dirección solo indica dónde escucha dentro del contenedor; en el
+navegador usa `localhost:8000`. Django aplica las migraciones al iniciar. El
+código se monta desde la carpeta local para que los cambios se recarguen
+automáticamente; el entorno de Python permanece dentro de la imagen.
 
-## Conectar Django
+## Usar solo el contenedor interactivo de Python y uv
 
-Desde `appprueba`, ejecuta los comandos normalmente. Django carga `.env` desde la
-raíz del repositorio:
+Si prefieres entrar a un contenedor Python sin iniciar la imagen de Django,
+ejecuta desde la raíz:
 
 ```powershell
+docker compose --profile devshell run --rm --service-ports python-dev
+```
+
+Dentro del contenedor, instala/sincroniza dependencias y usa Django:
+
+```sh
 uv sync
-uv run python manage.py migrate
-uv run python manage.py runserver
+uv run python manage.py check
+uv run python manage.py runserver 0.0.0.0:8000
 ```
 
-Las variables definidas directamente en el entorno tienen prioridad sobre `.env`.
-No compartas ni subas ese archivo.
+El código y `pyproject.toml`/`uv.lock` se comparten con el host; el entorno virtual
+se guarda en el volumen Docker `python_dev_venv` y persiste entre sesiones. Para
+conectar este contenedor con PostgreSQL, inicia antes `db` con
+`docker compose up -d db`.
 
-Para detener PostgreSQL sin borrar los datos:
+Para ver los registros:
+
+```powershell
+docker compose logs -f web
+```
+
+Para detener los contenedores sin borrar los datos:
 
 ```powershell
 docker compose down
 ```
 
-Para eliminar también los datos persistidos, ejecuta `docker compose down -v`.
+Para eliminar también los datos persistidos de PostgreSQL, ejecuta
+`docker compose down -v`.
