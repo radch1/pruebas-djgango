@@ -23,6 +23,7 @@ celerybeat-schedule
 .env.*
 !.env.example
 !.env.sample
+!.env.prod.example
 
 # Build and packaging
 /build/
